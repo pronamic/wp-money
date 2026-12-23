@@ -6,7 +6,10 @@
 	<exclude-pattern>tests/bootstrap.php</exclude-pattern>
 	<exclude-pattern>tests/wp-config.php</exclude-pattern>
 
-	<rule ref="PronamicWP" />
+	<rule ref="PronamicWP">
+		<!-- Renaming parameters would break callers using named arguments. -->
+		<exclude name="Universal.NamingConventions.NoReservedKeywordParameterNames.stringFound" />
+	</rule>
 
 	<rule ref="WordPress.WP.I18n">
 		<properties>
