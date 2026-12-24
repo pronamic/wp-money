@@ -5,7 +5,14 @@ All notable changes to this project will be documented in this file.
 This projects adheres to [Semantic Versioning](http://semver.org/) and [Keep a CHANGELOG](http://keepachangelog.com/).
 
 ## [Unreleased][unreleased]
--
+
+### Changed
+
+- `Parser::parse()` now throws an exception if the amount is ambiguous, for example `12abc34`, `1e3`, `10 20` or `2 x € 25`, instead of joining the digits.
+
+### Fixed
+
+- Fixed text after an amount changing the parsed amount, for example `25.00 euro` with a decimal comma and `25,00 €` with a decimal point were parsed as 2500 instead of 25.
 
 ## [2.5.0] - 2026-09-21
 

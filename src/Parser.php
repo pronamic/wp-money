@@ -23,6 +23,9 @@ class Parser {
 	/**
 	 * Parse.
 	 *
+	 * Text around the amount, such as a currency symbol or code, is ignored. Strings
+	 * in which the amount is ambiguous, such as `12abc34` or `10 20`, are rejected.
+	 *
 	 * @link https://github.com/wp-pay/core/blob/2.0.2/src/Core/Util.php#L128-L176
 	 *
 	 * @param string          $string   String to parse as money.
@@ -35,83 +38,96 @@ class Parser {
 	public function parse( $string, $currency = 'EUR' ) {
 		global $wp_locale;
 
-		$decimal_sep = $wp_locale->number_format['decimal_point'];
+		$locale_decimal_sep = (string) $wp_locale->number_format['decimal_point'];
 
-		// Separators.
-		$separators = [ $decimal_sep, '.', ',' ];
-		$separators = array_unique( array_filter( $separators ) );
+		$decimal_seps = $this->get_separators_pattern( [ $locale_decimal_sep, '.', ',' ] );
 
-		// Check.
-		foreach ( [ - 3, - 2 ] as $i ) {
-			$test = substr( $string, $i, 1 );
+		$separators = $this->get_separators_pattern(
+			[
+				$locale_decimal_sep,
+				(string) $wp_locale->number_format['thousands_sep'],
+				'.',
+				',',
+				"'",
+				'’',
+			],
+			'\s'
+		);
 
-			if ( in_array( $test, $separators, true ) ) {
-				$decimal_sep = $test;
+		/*
+		 * Find the one number in the string, digits elsewhere in the string are not allowed.
+		 *
+		 * - A minus sign is only allowed at the start or end of the string, or directly before the number.
+		 * - A separator before the first digit is part of the number (e.g. `.50`), unless it ends an abbreviation (e.g. `Fr.50`).
+		 * - Consider `-` after decimal separator as alternative notation for 'no minor units' (e.g. `€ 5,-`).
+		 *
+		 * @link https://taaladvies.net/taal/advies/vraag/275/euro_komma_en_streepje_in_de_notatie_van_hele_bedragen/
+		 */
+		$pattern = '/^\s*(?<minus_start>-?)[^\d-]*?(?<minus_number>-?)'
+			. '(?<number>(?:(?<!\p{L})[.,])?[0-9](?:' . $separators . '?[0-9])*)'
+			. '(?:(?<no_minor_units>[.,][-–—])|(?<minus_end>\s*-\s*$))?[^\d-]*$/Du';
 
-				break;
+		if ( 1 !== \preg_match( $pattern, $string, $matches ) ) {
+			throw new Exception( 'Could not parse value to money object.' );
+		}
+
+		$minus = $matches['minus_start'] . $matches['minus_number'] . \trim( $matches['minus_end'] ?? '' );
+
+		if ( \strlen( $minus ) > 1 ) {
+			throw new Exception( 'Could not parse value to money object, multiple minus signs found.' );
+		}
+
+		$full = $matches['number'];
+		$half = '';
+
+		if ( '' === ( $matches['no_minor_units'] ?? '' ) ) {
+			// One or two digits after the last separator are always minor units, regardless of the locale.
+			$is_split = \preg_match( '/^(.*)' . $decimal_seps . '([0-9]{1,2})$/Dsu', $full, $parts );
+
+			// Otherwise only the decimal separator of the locale, if used once, separates the minor units.
+			if ( 1 !== $is_split && '' !== $locale_decimal_sep && 1 === \substr_count( $full, $locale_decimal_sep ) ) {
+				$is_split = \preg_match( '/^(.*)' . \preg_quote( $locale_decimal_sep, '/' ) . '([0-9]+)$/Dsu', $full, $parts );
+			}
+
+			if ( 1 === $is_split ) {
+				$full = $parts[1];
+				$half = $parts[2];
 			}
 		}
 
-		// Split.
-		$position = false;
-
-		if ( is_string( $decimal_sep ) ) {
-			$position = strrpos( $string, $decimal_sep );
+		// Digits must be ungrouped or grouped with one thousands separator, the last group always has three digits.
+		if ( 1 !== \preg_match( '/^(?:[0-9]*|[0-9]{1,3}(' . $separators . ')(?:[0-9]{2,3}\1)*[0-9]{3})$/Du', $full ) ) {
+			throw new Exception( 'Could not parse value to money object, the amount is ambiguous.' );
 		}
 
-		// Check decimal position on -4th position at end of string of negative amount (e.g. `2.500,75-`).
-		if ( false === $position && '-' === \substr( $string, -1, 1 ) ) {
-			$test = substr( $string, -4, 1 );
-
-			if ( is_string( $test ) && in_array( $test, $separators, true ) ) {
-				$position = strrpos( $string, $test );
-			}
-		}
-
-		if ( false !== $position ) {
-			$full = substr( $string, 0, $position );
-			$half = substr( $string, $position + 1 );
-
-			/*
-			 * Consider `-` after decimal separator as alternative notation for 'no minor units' (e.g. `€ 5,-`).
-			 *
-			 * @link https://taaladvies.net/taal/advies/vraag/275/euro_komma_en_streepje_in_de_notatie_van_hele_bedragen/
-			 */
-			if ( \in_array( $half, [ '-', '–', '—' ], true ) ) {
-				$half = '';
-			}
-
-			$end_minus = ( '-' === \substr( $half, -1, 1 ) );
-
-			$full = filter_var( $full, FILTER_SANITIZE_NUMBER_INT );
-			$half = filter_var( $half, FILTER_SANITIZE_NUMBER_INT );
-
-			// Make amount negative if half string ends with minus sign.
-			if ( $end_minus ) {
-				// Make full negative.
-				$full = sprintf( '-%s', $full );
-
-				// Remove minus from end of half.
-				$half = \substr( (string) $half, 0, -1 );
-			}
-
-			$string = $full . '.' . $half;
-		} else {
-			// Make amount negative if full string ends with minus sign.
-			if ( '-' === \substr( $string, -1, 1 ) ) {
-				$string = sprintf( '-%s', \substr( $string, 0, -1 ) );
-			}
-
-			$string = filter_var( $string, FILTER_SANITIZE_NUMBER_INT );
-		}
-
-		// Filter.
-		$value = filter_var( $string, FILTER_VALIDATE_FLOAT );
+		$value = \filter_var( $minus . \preg_replace( '/[^0-9]/', '', $full ) . '.' . $half, FILTER_VALIDATE_FLOAT );
 
 		if ( false === $value ) {
 			throw new Exception( 'Could not parse value to money object.' );
 		}
 
 		return new Money( $value, $currency );
+	}
+
+	/**
+	 * Get regular expression pattern that matches one of the separators.
+	 *
+	 * @param string[] $separators Separators.
+	 * @param string   $extra      Extra pattern to match.
+	 * @return string
+	 */
+	private function get_separators_pattern( $separators, $extra = '' ) {
+		$patterns = \array_map(
+			function ( $separator ) {
+				return \preg_quote( $separator, '/' );
+			},
+			\array_filter( $separators )
+		);
+
+		if ( '' !== $extra ) {
+			$patterns[] = $extra;
+		}
+
+		return '(?:' . \implode( '|', \array_unique( $patterns ) ) . ')';
 	}
 }
