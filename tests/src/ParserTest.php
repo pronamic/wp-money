@@ -146,6 +146,104 @@ class ParserTest extends TestCase {
 	}
 
 	/**
+	 * Test that text around the amount does not change the amount, regardless of the separators of the locale.
+	 *
+	 * @dataProvider separators_independent_provider
+	 *
+	 * @param string $string   String value to convert.
+	 * @param float  $expected Expected float value.
+	 */
+	public function test_separators_independent_amount( $string, $expected ) {
+		global $wp_locale;
+
+		foreach ( [ [ '.', ',' ], [ ',', '.' ] ] as list( $thousands_sep, $decimal_sep ) ) {
+			$wp_locale->number_format['thousands_sep'] = $thousands_sep;
+			$wp_locale->number_format['decimal_point'] = $decimal_sep;
+
+			$this->assertEquals( $expected, $this->parser->parse( $string )->get_value(), 'Decimal separator: ' . $decimal_sep );
+		}
+	}
+
+	/**
+	 * Separators independent provider.
+	 *
+	 * @return array
+	 */
+	public function separators_independent_provider() {
+		return [
+			[ '25.00 euro', 25 ],
+			[ '25,00 euro', 25 ],
+			[ '25.00 €', 25 ],
+			[ '25,00 €', 25 ],
+			[ '€ 25.00', 25 ],
+			[ '€ 25,00', 25 ],
+			[ '€ 25,00.', 25 ],
+			[ '1.250,00 EUR', 1250 ],
+			[ '1,250.00 EUR', 1250 ],
+			[ "1\u{00A0}250,00 €", 1250 ],
+			[ "1'250.00 CHF", 1250 ],
+			[ '1.234.567', 1234567 ],
+			[ 'Ticket € 25,00', 25 ],
+			[ 'Fr.50', 50 ],
+			[ '.50', 0.5 ],
+			[ '€ 5,-', 5 ],
+			[ '€ 5,–', 5 ],
+			[ '5,- euro', 5 ],
+			[ '-5,-', -5 ],
+			[ '€ -25,00', -25 ],
+			[ '-€ 25,00', -25 ],
+			[ '2.500,75-', -2500.75 ],
+		];
+	}
+
+	/**
+	 * Test that ambiguous strings are rejected, regardless of the separators of the locale.
+	 *
+	 * @dataProvider ambiguous_provider
+	 *
+	 * @param string $string String value to convert.
+	 */
+	public function test_ambiguous_string( $string ) {
+		global $wp_locale;
+
+		foreach ( [ [ '.', ',' ], [ ',', '.' ] ] as list( $thousands_sep, $decimal_sep ) ) {
+			$wp_locale->number_format['thousands_sep'] = $thousands_sep;
+			$wp_locale->number_format['decimal_point'] = $decimal_sep;
+
+			$money = null;
+
+			try {
+				$money = $this->parser->parse( $string );
+			} catch ( \Exception $e ) {
+				$this->assertStringStartsWith( 'Could not parse value to money object', $e->getMessage() );
+			}
+
+			$this->assertNull( $money, 'Decimal separator: ' . $decimal_sep );
+		}
+	}
+
+	/**
+	 * Ambiguous provider.
+	 *
+	 * @return array
+	 */
+	public function ambiguous_provider() {
+		return [
+			[ '' ],
+			[ '€' ],
+			[ '12abc34' ],
+			[ '1e3' ],
+			[ '10 20' ],
+			[ '10-20' ],
+			[ '25,00 10' ],
+			[ '2 x € 25,00' ],
+			[ '25.00,-' ],
+			[ '-25-' ],
+			[ 'Pre-order € 25,00' ],
+		];
+	}
+
+	/**
 	 * Test that the parser defaults to EUR when no currency is given.
 	 */
 	public function test_parse_default_currency() {
