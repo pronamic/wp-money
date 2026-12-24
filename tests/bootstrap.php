@@ -17,6 +17,35 @@ if ( is_readable( '.env' ) ) {
 	$dotenv->load();
 }
 
+/**
+ * SQLite integration.
+ *
+ * @link https://github.com/WordPress/sqlite-database-integration/issues/7#issuecomment-1646660980
+ */
+$content_dir = __DIR__ . '/../wordpress/wp-content';
+$sqlite_dir  = __DIR__ . '/../vendor/wordpress/sqlite-database-integration/packages/plugin-sqlite-database-integration';
+
+if ( ! is_dir( $content_dir ) ) {
+	mkdir( $content_dir );
+}
+
+if ( ! is_file( $content_dir . '/db.php' ) ) {
+	file_put_contents(
+		$content_dir . '/db.php',
+		str_replace(
+			[
+				'{SQLITE_IMPLEMENTATION_FOLDER_PATH}',
+				'{SQLITE_PLUGIN}',
+			],
+			[
+				$sqlite_dir,
+				$sqlite_dir . '/load.php',
+			],
+			file_get_contents( $sqlite_dir . '/db.copy' )
+		)
+	);
+}
+
 require_once getenv( 'WP_PHPUNIT__DIR' ) . '/includes/functions.php';
 
 /**
