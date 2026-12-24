@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 This projects adheres to [Semantic Versioning](http://semver.org/) and [Keep a CHANGELOG](http://keepachangelog.com/).
 
 ## [Unreleased][unreleased]
+-
+
+## [2.6.0] - 2026-12-24
 
 ### Changed
 
@@ -13,6 +16,10 @@ This projects adheres to [Semantic Versioning](http://semver.org/) and [Keep a C
 ### Fixed
 
 - Fixed text after an amount changing the parsed amount, for example `25.00 euro` with a decimal comma and `25,00 €` with a decimal point were parsed as 2500 instead of 25.
+
+Full set of changes: [`2.5.0...2.6.0`][2.6.0]
+
+[2.6.0]: https://github.com/pronamic/wp-money/compare/v2.5.0...v2.6.0
 
 ## [2.5.0] - 2026-09-21
 
@@ -201,7 +208,7 @@ Full set of changes: [`2.0.3...2.1.0`][2.1.0]
 ## 1.0.0
 - First release.
 
-[unreleased]: https://github.com/pronamic/wp-money/compare/v2.5.0...HEAD
+[unreleased]: https://github.com/pronamic/wp-money/compare/v2.6.0...HEAD
 [2.0.3]: https://github.com/pronamic/wp-money/compare/2.0.2...2.0.3
 [2.0.2]: https://github.com/pronamic/wp-money/compare/2.0.1...2.0.2
 [2.0.1]: https://github.com/pronamic/wp-money/compare/2.0.0...2.0.1
